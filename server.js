@@ -348,10 +348,16 @@ app.get('/api/solicitudes', checkAuth, async (req, res) => {
             h.fechacarga::date AS fecha_carga,
             h.horas AS horas_solicitadas
         FROM public.horas h
-        -- Join con la obra principal
-        JOIN public.obras obra ON h.obraid = obra.id_sistema
-        -- Join opcional con la subobra (si existe)
-        LEFT JOIN public.obras subobra ON h.subobraid = subobra.id_sistema
+        -- En public.obras hay id_sistema repetidos entre una obra raíz y una subobra de
+        -- otra obra: unir solo por id_sistema duplica la fila. La obra tiene que ser una
+        -- raíz (parent_id 0 o NULL) y la subobra, hija de esa obra.
+        JOIN public.obras obra
+            ON obra.id_sistema = h.obraid
+            AND COALESCE(obra.parent_id, 0) = 0
+        LEFT JOIN public.obras subobra
+            ON h.subobraid <> 0
+            AND subobra.id_sistema = h.subobraid
+            AND subobra.parent_id = h.obraid
         WHERE h.personalid = $1
         AND (
             -- Condición 1: Traer lo que se cargó hoy (si es que hay algo)
